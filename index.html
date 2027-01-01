@@ -11,10 +11,10 @@ article{padding:20px 5% 10px}small{color:#98b9a5;font:13px monospace;letter-spac
 .intro section{height:min(60svh,100vw,480px)}h1{position:absolute;bottom:0;left:0;right:0;margin:0;padding:70px 6% 18px;background:linear-gradient(transparent,#0b1210);font: bold clamp(32px,9vw,46px)/1.35 serif;letter-spacing:3px;z-index:2;text-shadow:2px 1px #472421}h1 b{font: bold 1.24em monospace;color:#e66b59;letter-spacing:-2px}
 #mark{position:absolute;bottom:8%;left:5%;color:#c1fbd0;font:bold 16px monospace;text-shadow:0 0 8px #4bff85;z-index:2}
 .red:before{content:"";position:absolute;left:47.6%;top:45.5%;width:8%;height:8%;border-radius:50%;background:linear-gradient(transparent,#c11009);animation:fill 4s both}@keyframes fill{from{opacity:0}to{opacity:.9}}
-main.jump section{position:fixed;inset:0;width:100%;height:100vh;height:100dvh;z-index:10;background:#010403;touch-action:none}
-main.jump #film{position:absolute;top:50%;left:50%;width:min(148vw,116vh);width:min(148vw,116dvh);aspect-ratio:1;transform:translate(-53%,-50%);transform-origin:53% 50%;background-repeat:no-repeat;animation:shake .105s infinite alternate;mask-image:radial-gradient(ellipse closest-side,#000 70%,transparent 100%);-webkit-mask-image:radial-gradient(ellipse closest-side,#000 70%,transparent 100%)}
-main.jump article,main.jump header,main.jump footer,main.jump h1{display:none}
-@keyframes shake{to{transform:translate(-53%,-50%) scale(1.04);filter:contrast(1.65)}}
+
+
+
+
 .paper p{background:#d3cfb8;color:#28281e;padding:18px;font-family:serif;transform:rotate(-1deg)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 #stage{position:absolute;inset:0;z-index:3;pointer-events:none}#stage>*{pointer-events:auto}
@@ -29,8 +29,8 @@ main.jump article,main.jump header,main.jump footer,main.jump h1{display:none}
 #stage .secret{position:absolute;top:55%;left:26%;background:none;border:0;color:#91c69d;text-shadow:0 0 9px #73f799;transform:rotate(-9deg);font:17px monospace}
 #stage .secret:after{content:' ↶'}
 #actions button{white-space:pre-line}#actions.grid button{font:16px/1.5 monospace;letter-spacing:0}
-.jump #stage{display:none}#film.near{transform:translateY(-50%) scale(1.65);transform-origin:19% 49%}
-@media(max-height:730px){main:not(.intro):not(.jump) section{height:35svh}article{padding-top:10px}p{margin:5px 0 10px;line-height:1.55}#tools{margin-top:8px}}
+#walk.lunging>:not(#world):not(#alarm){display:none!important}#walk.lunging{pointer-events:none;background:black}#film.near{transform:translateY(-50%) scale(1.65);transform-origin:19% 49%}
+@media(max-height:730px){main:not(.intro) section{height:35svh}article{padding-top:10px}p{margin:5px 0 10px;line-height:1.55}#tools{margin-top:8px}}
 html,body{overscroll-behavior:none}#slip{touch-action:none;user-select:none}
 #walk{position:fixed;inset:0;background:#020403;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;color:#edf6ee;text-shadow:0 2px 4px black;font:15px/1.6 system-ui;overflow:hidden}
 #walk *{touch-action:none}
@@ -108,9 +108,45 @@ function end(n){
  if(!ends.includes(n-9))ends+=n-9
  try{localStorage.setItem('oldLaundryFPS',ends)}catch{}
  if(n!==10)return go(n)
- busy=true;step=10;ambient();play('scream');if(!muted)navigator.vibrate?.([160,60,220])
- film.style.backgroundPosition='100% 100%';film.style.filter='';film.className='';$('main').className='jump';$('#mark').textContent=''
- setTimeout(()=>{busy=false;go(10)},950)
+ beginLunge()
+}
+let attack=null
+function beginLunge(){
+ busy=true;step=10;ambient();clearInput()
+ if(!Number.isFinite(px))place(1)
+ let chaseHit=enemy&&!hide&&see()&&distance(enemy.x,enemy.y)>.55
+ let yaw=ang,start=0,best=-Infinity
+ if(chaseHit){
+  yaw=Math.atan2(enemy.y-py,enemy.x-px);start=distance(enemy.x,enemy.y)
+ }else{
+  for(let i=0;i<24;i++){
+   let a=ang+i*PI/12,d=min(2.26,ray(px,py,cos(a),sin(a)).d-.28),score=d+.64*cos(a-ang)
+   if(score>best){best=score;yaw=a;start=max(.8,d)}
+  }
+ }
+ let delta=ang-yaw
+ attack={yaw,start,delta:chaseHit?Math.atan2(sin(delta),cos(delta)):0,pitch:chaseHit?pitch:0,time:0,wind:0,rush:0,hit:0}
+ enemy={travel:enemy?.travel||0};hide=null;active=false
+ $('main').hidden=true;walk.hidden=false;walk.classList.add('lunging');$('#slats').hidden=true
+ if(!W)size()
+ thud(73,.13);advanceLunge(performance.now()/1000,0)
+}
+function advanceLunge(t,dt){
+ let a=attack,u=a.time+=dt
+ if(u>=1.21){
+  attack=enemy=null;walk.hidden=true;walk.classList.remove('lunging');walk.style.opacity=''
+  busy=false;go(10);return
+ }
+ const smooth=(b,e)=>{let x=min(1,max(0,(u-b)/(e-b)));return x*x*(3-2*x)}
+ let wind=a.wind=smooth(0,.27),rush=a.rush=smooth(.235,.665)**1.8,hit=a.hit=max(0,u-.665)
+ if(u>=.27&&!a.sound){a.sound=true;play('scream');if(!muted)navigator.vibrate?.([70,245,150])}
+ if(hit&&!a.impact){a.impact=true;thud(117,.28)}
+ let d=(a.start+.095*wind)*(1-rush)+.705*rush+.038*sin(hit*19)*Math.exp(-hit*4)
+ enemy.x=px+cos(a.yaw)*d;enemy.y=py+sin(a.yaw)*d
+ a.turn=1-smooth(0,.24)
+ walk.style.opacity=String(1-smooth(.98,1.16))
+ if(scene)draw(t)
+ else{ang=a.yaw;pitch=.68*F/H/max(.25,d-.44*rush);enemy.x=px+cos(ang)*(d-.44*rush);enemy.y=py+sin(ang)*(d-.44*rush);draw(t)}
 }
 let stamp=-1000
 function button(box,name,fn){
@@ -404,6 +440,12 @@ gl.bindBuffer(gl.ARRAY_BUFFER,world);gl.bufferData(gl.ARRAY_BUFFER,new Float32Ar
  let A=enemy.facing??Math.atan2(px-enemy.x,py-enemy.y)
  transform=[enemy.x,enemy.y,cos(A),sin(A)]
  let run=grace>0||hide?0:1,cycle=(enemy.travel||0)*2*PI/1.49,stride=cos(cycle)*run,reach=min(1,max(0,(2.62-d)*.72)),rise=-.027*cos(2*cycle-.32)*run+.009*sin(t*4),lean=.117+.106*run+.086*reach
+ if(attack){
+  let {wind,rush,hit}=attack
+  run=1;stride=.62-.94*rush;reach=1
+  rise=-.16*wind+.086*rush+.012*sin(hit*24)
+  lean=.29-.135*wind+.192*rush
+ }
  let turn=enemy.turn||0
  let cloth=0x4a0e0b,skin=0x71675d,hair=0x0e1010
  function loft(rows,color,N,fold=0,face=false){
@@ -430,7 +472,13 @@ gl.bindBuffer(gl.ARRAY_BUFFER,world);gl.bufferData(gl.ARRAY_BUFFER,new Float32Ar
  limb(foot,[foot[0],foot[1]-.033-.073*lift,foot[2]+.153],.059,.044,0x241e19)
  let grab=reach*(s<0?.34+.17*cos(t*5):.94)+.035*sin(t*6+s)
  let shoulder=[s*.174,1.51+rise+s*(.013+.022*stride),lean-.049*s*stride],elbow=[s*(.254+grab*.047),1.203+rise+.246*grab,lean-.039-s*stride*.207+grab*.32],hand=[s*(.25-.142*grab),.974+rise+.531*grab,elbow[2]+.19+grab*.12]
- let margin=max(.38,d-.37)
+ if(attack){
+  let {wind,rush}=attack,f=min(1,rush*1.6)
+  grab=.38+.62*f
+  elbow=[s*(.33+.1*wind-.16*f),1.26+rise+.29*f,lean+.04+.015*f]
+  hand=[s*(.26+.12*wind-.25*f),1.28+rise+.43*f+s*.065,min(d-.24,lean+.29+.32*f)]
+ }
+ let margin=attack?d-.25:max(.38,d-.37)
  hand[2]=min(hand[2],margin);elbow[2]=min(elbow[2],margin-.05)
  limb(shoulder,elbow,.099,.077,cloth);limb(elbow,hand,.08,.052,0x3b1010)
  let palm=[hand[0],hand[1]-.092+.083*grab,hand[2]+.075]
@@ -452,8 +500,14 @@ gl.bindBuffer(gl.ARRAY_BUFFER,world);gl.bufferData(gl.ARRAY_BUFFER,new Float32Ar
  loft([[1.135+rise,.201,.177,lean*.38],[1.19+rise,.19,.173,lean*.45]],0x260b08,24)
  box(0,1.169+rise,lean*.42+.172,.064,.048,.022,0x72583a,3)
  let head=1.743+rise*.65-.076*reach+.009*sin(t*3),offset=.024*sin(cycle+.5)*run+.018*sin(t*1.8),z=lean+.113
+ if(attack){
+  head=1.66+rise+.055*attack.rush
+  offset=.052*attack.wind*(1-attack.rush)+.005*sin(attack.hit*26)
+ }
  limb([0,1.515+rise,lean],[offset,head,z],.077,.066,0x817466)
- let tilt=-.13+.12*sin(t*1.8)+.19*Math.pow(max(0,cos(t*2.4)),18),ct=cos(tilt),st=sin(tilt)
+ let tilt=-.13+.12*sin(t*1.8)+.19*Math.pow(max(0,cos(t*2.4)),18)
+ if(attack)tilt=-.1-.36*attack.wind+.57*attack.rush-.17*sin(attack.hit*17)
+ let ct=cos(tilt),st=sin(tilt)
  function headPt(x,y,h){return [offset+x*ct-y*st,head+y*ct+x*st,z+h]}
  function patch(a,b,c,d,n,m,u,v,U,V){
  function f(p,x,y){vert(p,n,0xffffff,m,16,x,y)}
@@ -478,6 +532,29 @@ gl.bindBuffer(gl.ARRAY_BUFFER,world);gl.bufferData(gl.ARRAY_BUFFER,new Float32Ar
  patch(last[i-1],last[i],row[i],row[i-1],[sin(a),.41-v,cos(a)],8,u-1/cols,v-1/rowsN,u,v)}
  }last=row
  }
+ for(let i=0;i<24;i++){
+  function crown(u,v){
+   let a=(u-.5)*2.5
+   return headPt(.118*sin(a)*(1-.36*v),.07+.091*v-.054*a*a*(1-v),(.124-.054*v*v)*cos(a))
+  }
+  for(let j=0;j<8;j++){
+   let u=i/24,U=(i+1)/24,v=j/8,V=(j+1)/8
+   patch(crown(u,v),crown(U,v),crown(U,V),crown(u,V),[u-.5,.6,1],9,u,1-v,U,1-V)
+  }
+ }
+ // Wet fringe follows the curved forehead, with tapered ends.
+ for(let i=0;i<38;i++){
+  let a=(i-18.5)/19,r=.5+.5*sin(i*72.13),length=.066+.057*r+.08*abs(a)
+  function fringe(v,side){
+   let x=.069*a+.047*(a<0?-1:1)*v+.007*side*(1-v**3)+.005*sin(i+v*4)
+   let y=.15-length*v
+   return headPt(x,y,.126-.067*(x/.11)**2-.057*(max(0,y)/.15)**3+.004*r)
+  }
+  for(let j=0;j<7;j++){
+   let v=j/7,w=(j+1)/7
+   patch(fringe(v,-1),fringe(v,1),fringe(w,1),fringe(w,-1),[a,.4,1],9,.7*r,v,.7*r+.08,w)
+  }
+ }
  // Curved scalp, then overlapping ribbons with different tip inertia.
  for(let i=0;i<32;i++){
  let a=i*PI/16,b=a+PI/16
@@ -495,6 +572,7 @@ gl.bindBuffer(gl.ARRAY_BUFFER,world);gl.bufferData(gl.ARRAY_BUFFER,new Float32Ar
  let x=sin(a)*(.052+.079*min(1,q*5)+.052*fall)+w*cos(a)+sway
  let h=cos(a)*(.059+.082*min(1,q*5))-w*sin(a)+.013*sin(q*7+j)-.15*run*fall**2
  if(abs(a)<1.5)h+=.07*fall
+ if(attack)h+=fall*(.19*attack.wind-.37*attack.rush+.27*sin(attack.hit*11))
  let pt=headPt(x,.119-l*q,h)
  pt[0]-=fall*tilt*l*.81
  return pt
@@ -524,11 +602,19 @@ gl.bindBuffer(gl.ARRAY_BUFFER,world);gl.bufferData(gl.ARRAY_BUFFER,new Float32Ar
  let tremor=matchMedia('(prefers-reduced-motion: reduce)').matches?0:1
  let yaw=ang+stress*.006*sin(t*23)*tremor,elevation=pitch*1.92+stress*.011*cos(t*17)*tremor
  let height=1.49+.019*sin(bob)*tremor+.006*sin(t*3)+stress*.023*sin(t*9)*tremor
+ if(attack){
+  let {yaw:target,turn,delta,wind,rush,hit}=attack
+  let kick=tremor*Math.exp(-hit*11)*sin(hit*46)
+  yaw=target+delta*turn*tremor+.034*kick
+  elevation=attack.pitch*1.92*turn*tremor+.052*kick
+  height=1.49+.115*rush+.037*rush**4
+ }
  gl.viewport(0,0,W,H);gl.clearColor(.01,.024,.021,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
  let focal=min(.78*W,.83*H)*(1-.095*stress)
+ if(attack)focal=min(W,H)*(.74+.19*attack.rush)
  gl.uniform3f(loc('eye'),px,height,py);gl.uniform3f(loc('look'),cos(yaw)*cos(elevation),sin(elevation),sin(yaw)*cos(elevation))
  gl.uniform2f(loc('lens'),focal*2/W,focal*2/H)
- gl.uniform1f(loc('tick'),t);gl.uniform1f(loc('lit'),dark?.038:.94+.037*sin(t*46)-stress*(.18+.14*sin(t*8)))
+ gl.uniform1f(loc('tick'),t);gl.uniform1f(loc('lit'),attack ? .68+.37*attack.rush:dark?.038:.94+.037*sin(t*46)-stress*(.18+.14*sin(t*8)))
  gl.uniform1f(loc('panic'),stress);gl.uniform3f(loc('stalker'),enemy?.x??-40,0,enemy?.y??-40)
  batch(world,count)
  if(enemy){
@@ -669,7 +755,7 @@ function chase(dt,t){
  enemy.travel=dist+length
  if(floor((dist+.04)/.745)!==floor((enemy.travel+.04)/.745))thud(109,min(.18,.39/d))
 }
-function caught(){enemy=null;hide=null;walk.hidden=true;active=false;$('main').hidden=false;die('她找到我了。\n疾跑绕开货架，等提示变成「视线已断」再躲进柜子。')}
+function caught(){die('她找到我了。\n疾跑绕开货架，等提示变成「视线已断」再躲进柜子。')}
 function thud(freq,vol){
  if(!ctx||muted)return
  let o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime;o.frequency.setValueAtTime(freq,t);o.frequency.exponentialRampToValueAtTime(34,t+.15);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+.2);o.connect(g).connect(ctx.destination);o.start();o.stop(t+.22)
@@ -721,7 +807,7 @@ function interact(){
  if(+k===target+1){go(6,'bell');return}
  if(wrong.includes(+k))return say('这扇门已经卡死了。')
  wrong.push(+k);play('scratch')
- if(wrong.length===2){active=false;walk.hidden=true;$('main').hidden=false;die('少年抬起帽檐，下面是另一扇滚筒门。印记和孔位必须同时匹配。');return}
+ if(wrong.length===2){die('少年抬起帽檐，下面是另一扇滚筒门。印记和孔位必须同时匹配。');return}
  dark=true;ambient();say('开错了！停电了。西墙有灯闸，再错一次就完了。',5);return
  }
  if(step===6&&seen&&k==='6'){phase=0;go(7);return}
@@ -749,7 +835,7 @@ let diagStart=0,diagFrames=0
 if(diagnostics){diagnostics.style.cssText='position:absolute;top:31%;left:4%;background:#000b;color:#eeffef;padding:6px;font:13px monospace;pointer-events:none;z-index:4';walk.append(diagnostics)}
 function tick(time){
  requestAnimationFrame(tick)
- let t=time/1000,dt=min(.055,t-clock0);clock0=t
+ let t=time/1000,rawDt=t-clock0,dt=min(.055,rawDt);clock0=t; if(attack){if(!document.hidden)advanceLunge(t,max(0,min(.085,rawDt)));return}
  if(!active||paused())return
  noticeLeft-=dt
  if(!hide){
@@ -781,7 +867,7 @@ function steer(e){let r=pad.getBoundingClientRect(),x=e.clientX-r.left-r.width/2
 pad.onpointerdown=e=>{stick=e.pointerId;pad.setPointerCapture(stick);steer(e)}
 pad.onpointermove=e=>{if(stick===e.pointerId)steer(e)}
 pad.onlostpointercapture=()=>{stick=null;moveX=moveY=0;$('#pad div').style.transform=''}
-walk.onpointerdown=e=>{if(e.target!==walk||hide||paused())return;drag=e;walk.setPointerCapture(e.pointerId)}
+walk.onpointerdown=e=>{if(!active||e.target!==walk||hide||paused())return;drag=e;walk.setPointerCapture(e.pointerId)}
 walk.onpointermove=e=>{if(drag?.pointerId===e.pointerId){ang+=(e.clientX-drag.clientX)*3.7/innerWidth;pitch=max(-.42,min(.42,pitch+(drag.clientY-e.clientY)/innerHeight));drag=e}}
 walk.onlostpointercapture=e=>{if(drag?.pointerId===e.pointerId)drag=null}
 walk.oncontextmenu=e=>e.preventDefault()
