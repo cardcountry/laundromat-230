@@ -767,7 +767,21 @@ walk.oncontextmenu=e=>e.preventDefault()
 $('#run').onpointerdown=e=>{sprinting=true;e.target.setPointerCapture(e.pointerId)}
 $('#run').onlostpointercapture=()=>sprinting=false
 // Complete the tap before replacing the view so the next panel cannot receive it.
-$('#use').onclick=interact
+const useKey=$('#use')
+let usePointer=null
+useKey.onpointerdown=e=>{
+ if(e.pointerType!=='touch'||usePointer!==null)return
+ usePointer=e.pointerId;useKey.setPointerCapture(e.pointerId)
+}
+useKey.onpointercancel=useKey.onlostpointercapture=e=>{if(usePointer===e.pointerId)usePointer=null}
+useKey.onpointerup=e=>{
+ if(usePointer!==e.pointerId)return
+ usePointer=null
+ stamp=performance.now()
+ const r=useKey.getBoundingClientRect()
+ if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom)interact()
+}
+useKey.onclick=e=>{if(e.detail===0||performance.now()-stamp>600)interact()}
 function hush(){clearInput();Object.keys(playing).forEach(stop);if(ctx?.state==='running')ctx.suspend().catch(()=>{})}
 function resumeSound(){if(paused())return;if(ctx&&!muted)ctx.resume().catch(()=>{});ambient()}
 function pause(){if($('dialog').open)return;hush();$('#volume').textContent=audioBtn.textContent;$('dialog').showModal()}
