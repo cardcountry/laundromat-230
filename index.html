@@ -56,7 +56,7 @@ dialog{max-width:min(410px,90vw);color:#daecde;background:#0c1512;border:1px sol
 <div id="hud"><div><i>●</i> REC　<span id="clock"></span>　<span id="dir"></span></div><div id="task"></div><div id="msg"></div></div>
 <button id="pause">Ⅱ</button><div id="dot">+</div>
 <div id="pad"><div></div></div><button id="use"></button><button id="run">疾跑</button><div id="power"></div>
-<dialog><h3>暂停录像</h3><div>左侧摇杆移动，滑动画面转身。靠近目标后按操作键。按住疾跑消耗体力。<br><br>电脑使用 WASD 移动，方向键或拖动转身，E 互动，Shift 疾跑。<br><br>被追时绕货架甩开她，再进蓝色储物柜。被看见躲藏就得赶紧逃出。</div><br><button id="resume">继续值班</button> <button id="volume">声音</button> <button id="restart">回到标题</button></dialog></div>
+<dialog><h3>暂停录像</h3><div>左侧摇杆移动，滑动画面转身，上滑抬头，下滑低头。靠近目标后按操作键。按住疾跑消耗体力。<br><br>电脑使用 WASD 移动，方向键或拖动转身，E 互动，Shift 疾跑。<br><br>被追时绕货架甩开她，再进蓝色储物柜。被看见躲藏就得赶紧逃出。</div><br><button id="resume">继续值班</button> <button id="volume">声音</button> <button id="restart">回到标题</button></dialog></div>
 
 <script>
 // 填入本地 mp3 / wav 相对路径或 data:audio/... 地址。留空使用合成音效。
@@ -68,7 +68,8 @@ function play(k){
  stop(k)
  let group=playing[k]=[],loop=['hum','buzz'].includes(k)
  function synth(){
- if(playing[k]!==group||!ctx)return
+ if(playing[k]!==group)return
+ if(!ctx){delete playing[k];return}
  const [freq,dur,vol,type]={hum:[53,0,.05,'sine'],buzz:[101,0,.009,'sawtooth'],bell:[870,1.4,.08,'sine'],scratch:[1620,1.1,.035,'sawtooth'],scream:[580,.86,.075,'sawtooth']}[k]
  for(let j=0;j<2;j++){
  let o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+j*.045
@@ -82,10 +83,15 @@ function play(k){
  function fallback(){if(!failed){failed=true;a.pause();synth()}}
  a.onerror=fallback;a.play().catch(fallback)
 }
-function unlock(){try{ctx??=new(window.AudioContext||window.webkitAudioContext)();ctx.resume().catch(()=>{})}catch{}}
+function unlock(){
+ try{
+ if(!ctx||ctx.state==='closed')ctx=new(window.AudioContext||window.webkitAudioContext)()
+ if(!muted&&ctx.state!=='running')ctx.resume().catch(()=>{})
+ }catch{}
+}
 const $=s=>document.querySelector(s),film=$('#film'),audioBtn=$('#sound')
 audioBtn.onclick=()=>{unlock();muted=!muted;Object.keys(playing).forEach(stop);ambient()}
-function ambient(){audioBtn.textContent=muted?'声音 关':'声音 开';for(let k of ['hum','buzz']){
+function ambient(){audioBtn.textContent=muted?'声音 关':!window.AudioContext&&!window.webkitAudioContext?'音频不可用':'声音 开';for(let k of ['hum','buzz']){
  let on=!muted&&!paused()&&step>0&&step<10&&(k==='hum'?step>=3&&!out:!dark)
  if(on&&!playing[k])play(k);if(!on)stop(k)
 }}
@@ -230,10 +236,11 @@ function renderer(gl){
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
  }
  function vert(q,n,c,m,idx,u,v){
- let [x,y,z]=q,[a,b,d]=n
- if(transform){let [X,Z,A,B]=transform;q=[X+x*A+z*B,y,Z-x*B+z*A];n=[a*A+d*B,b,-a*B+d*A]}
- for(let j=0;j<3;j++)buf[pos++]=q[j]
- for(let j=0;j<3;j++)buf[pos++]=n[j]
+ if(transform){
+ const X=transform[0],Z=transform[1],A=transform[2],B=transform[3]
+ buf[pos++]=X+q[0]*A+q[2]*B;buf[pos++]=q[1];buf[pos++]=Z-q[0]*B+q[2]*A
+ buf[pos++]=n[0]*A+n[2]*B;buf[pos++]=n[1];buf[pos++]=-n[0]*B+n[2]*A
+ }else{for(let j=0;j<3;j++)buf[pos++]=q[j];for(let j=0;j<3;j++)buf[pos++]=n[j]}
  buf[pos++]=(c>>16)/255;buf[pos++]=(c>>8&255)/255;buf[pos++]=(c&255)/255;buf[pos++]=m
  if(idx===16){buf[pos++]=u;buf[pos++]=v;return}
  buf[pos++]=idx<0?-1:(idx%4+.012+u*.976)*.25;buf[pos++]=(floor(idx/4)+.012+v*.976)*.25
@@ -390,6 +397,7 @@ gl.bindBuffer(gl.ARRAY_BUFFER,world);gl.bufferData(gl.ARRAY_BUFFER,new Float32Ar
  }
  }}
  function creature(t,d){
+ const far=d>2.8,cols=far?14:28,rowsN=far?10:20,locks=far?36:72,sections=far?4:7
  let A=enemy.facing??Math.atan2(px-enemy.x,py-enemy.y)
  transform=[enemy.x,enemy.y,cos(A),sin(A)]
  let run=grace>0||hide?0:1,cycle=(enemy.travel||0)*2*PI/1.49,stride=cos(cycle)*run,reach=min(1,max(0,(2.62-d)*.72)),rise=-.027*cos(2*cycle-.32)*run+.009*sin(t*4),lean=.117+.106*run+.086*reach
@@ -458,13 +466,13 @@ gl.bindBuffer(gl.ARRAY_BUFFER,world);gl.bufferData(gl.ARRAY_BUFFER,new Float32Ar
  return headPt(x,y,h)
  }
  let last
- for(let j=0;j<=20;j++){
- let row=[],v=j/20
- for(let i=0;i<=28;i++){
- let u=i/28
+ for(let j=0;j<=rowsN;j++){
+ let row=[],v=j/rowsN
+ for(let i=0;i<=cols;i++){
+ let u=i/cols
  row.push(sculpt(u,v))
  if(j&&i){let a=(u-.517)*2.38
- patch(last[i-1],last[i],row[i],row[i-1],[sin(a),.41-v,cos(a)],8,u-1/28,v-.05,u,v)}
+ patch(last[i-1],last[i],row[i],row[i-1],[sin(a),.41-v,cos(a)],8,u-1/cols,v-1/rowsN,u,v)}
  }last=row
  }
  // Curved scalp, then overlapping ribbons with different tip inertia.
@@ -475,7 +483,7 @@ gl.bindBuffer(gl.ARRAY_BUFFER,world);gl.bufferData(gl.ARRAY_BUFFER,new Float32Ar
  let v=j*PI/10,w=v+PI/10
  patch(scalp(a,v),scalp(b,v),scalp(b,w),scalp(a,w),[sin(a),cos(v),cos(a)],9,i/32,j/10,(i+1)/32,(j+1)/10)
  }}
- for(let j=0;j<72;j++){
+ for(let j=0;j<locks;j++){
  let s=j%2?1:-1,a=s*(.79+2.44*((j*37)%73)/73),r=.5+.5*sin(92.82*j),l=.417+.27*r+.061*cos(j*33)
  let n=[sin(a),0,cos(a)],width=.012+.021*r
  function lock(q,edge){
@@ -488,11 +496,11 @@ gl.bindBuffer(gl.ARRAY_BUFFER,world);gl.bufferData(gl.ARRAY_BUFFER,new Float32Ar
  pt[0]-=fall*tilt*l*.81
  return pt
  }
- for(let i=0;i<7;i++){
- let v=i/7,V=(i+1)/7,u=.82*r
+ for(let i=0;i<sections;i++){
+ let v=i/sections,V=(i+1)/sections,u=.82*r
  patch(lock(v,-1),lock(v,1),lock(V,1),lock(V,-1),n,9,u,v,u+.155,V)
  }}
- for(let i=0;i<16;i++){
+ for(let i=0;i<(far?4:16);i++){
  let s=i%2?1:-1,x=s*(.028+.004*i),length=.17+.21*abs(sin(i*32)),w=.0006+.0007*abs(cos(i))
  function strand(q,h){return headPt(x*(1+.7*q)+w*h+.008*sin(t*3+q*6+i)*q,.117-q*length,.121-.29*abs(x)+.022*sin(q*4)-.016*q-.058*max(0,1-15*q))}
  for(let j=0;j<6;j++){let v=j/6,V=(j+1)/6
@@ -521,7 +529,7 @@ gl.bindBuffer(gl.ARRAY_BUFFER,world);gl.bufferData(gl.ARRAY_BUFFER,new Float32Ar
  gl.uniform1f(loc('panic'),stress);gl.uniform3f(loc('stalker'),enemy?.x??-40,0,enemy?.y??-40)
  batch(world,count)
  if(enemy){
- pos=0;creature(t,d);gl.bindBuffer(gl.ARRAY_BUFFER,actor);gl.bufferData(gl.ARRAY_BUFFER,buf.subarray(0,pos),gl.DYNAMIC_DRAW);batch(actor,pos/12)
+ if((enemy.x-px)*cos(yaw)+(enemy.y-py)*sin(yaw)>-1.2){pos=0;creature(t,d);gl.bindBuffer(gl.ARRAY_BUFFER,actor);gl.bufferData(gl.ARRAY_BUFFER,buf.subarray(0,pos),gl.DYNAMIC_DRAW);batch(actor,pos/12)}
  if(t>breath){breath=t+1.02-stress*.46;gasp(stress)}
  }
  walk.style.setProperty('--alarm',String(stress*(.37+.13*sin(t*9))))
@@ -733,6 +741,9 @@ function roaming(){
 }
 function paused(){return $('dialog').open||document.hidden}
 function clearInput(){held={};moveX=moveY=0;stick=drag=null;sprinting=false;$('#pad div').style.transform=''}
+const diagnostics=location.hash==='#test'?document.createElement('div'):null
+let diagStart=0,diagFrames=0
+if(diagnostics){diagnostics.style.cssText='position:absolute;top:31%;left:4%;background:#000b;color:#eeffef;padding:6px;font:13px monospace;pointer-events:none;z-index:4';walk.append(diagnostics)}
 function tick(time){
  requestAnimationFrame(tick)
  let t=time/1000,dt=min(.055,t-clock0);clock0=t
@@ -753,7 +764,14 @@ function tick(time){
  }
  }
  if(enemy)chase(dt,t)
- if(active){draw(t);prompt()}
+ if(active){draw(t);prompt()
+ if(diagnostics){
+ if(t-diagStart>2){diagStart=t;diagFrames=0}
+ if(++diagFrames&&t-diagStart>=1){
+ diagnostics.textContent=Math.round(diagFrames/(t-diagStart))+' FPS · '+(GPU?'WebGL':'2D')+' · '+(muted?'静音':ctx?.state==='running'?'音频运行中':'音频未启动')
+ diagStart=t;diagFrames=0
+ }}
+ }
 }
 const pad=$('#pad')
 function steer(e){let r=pad.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2,f=max(r.width*.36,hypot(x,y));moveX=x/f;moveY=-y/f;$('#pad div').style.transform='translate('+moveX*36+'px,'+(-moveY*36)+'px)'}
@@ -761,7 +779,7 @@ pad.onpointerdown=e=>{stick=e.pointerId;pad.setPointerCapture(stick);steer(e)}
 pad.onpointermove=e=>{if(stick===e.pointerId)steer(e)}
 pad.onlostpointercapture=()=>{stick=null;moveX=moveY=0;$('#pad div').style.transform=''}
 walk.onpointerdown=e=>{if(e.target!==walk||hide||paused())return;drag=e;walk.setPointerCapture(e.pointerId)}
-walk.onpointermove=e=>{if(drag?.pointerId===e.pointerId){ang+=(e.clientX-drag.clientX)*3.7/innerWidth;pitch=max(-.42,min(.42,pitch+(e.clientY-drag.clientY)/innerHeight));drag=e}}
+walk.onpointermove=e=>{if(drag?.pointerId===e.pointerId){ang+=(e.clientX-drag.clientX)*3.7/innerWidth;pitch=max(-.42,min(.42,pitch+(drag.clientY-e.clientY)/innerHeight));drag=e}}
 walk.onlostpointercapture=e=>{if(drag?.pointerId===e.pointerId)drag=null}
 walk.oncontextmenu=e=>e.preventDefault()
 $('#run').onpointerdown=e=>{sprinting=true;e.target.setPointerCapture(e.pointerId)}
@@ -790,7 +808,7 @@ document.addEventListener('visibilitychange',()=>{
  if(document.hidden){if(active&&!$('dialog').open)pause();else hush()}
  else resumeSound()
 })
-$('#pause').onclick=pause;$('#resume').onclick=()=>$('dialog').close()
+$('#pause').onclick=pause;$('#resume').onclick=()=>{unlock();$('dialog').close()}
 $('#volume').onclick=()=>{audioBtn.click();$('#volume').textContent=audioBtn.textContent}
 $('#restart').onclick=()=>{$('dialog').close();fresh()}
 addEventListener('keydown',e=>{if(!active||paused())return;held[e.code]=true;if(!e.repeat&&e.code==='KeyE')interact();if(!e.repeat&&e.code==='KeyP')pause()})
