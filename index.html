@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>凌晨 2:30 的自助洗衣房</title>
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="icon" href="data:,"><title>凌晨 2:30 的自助洗衣房</title>
 <style>
 *{box-sizing:border-box;touch-action:manipulation}body{margin:0;background:#030706;color:#d6e2d7;font:16px/1.75 system-ui,sans-serif}main{max-width:490px;margin:auto;background:#0b1210;min-height:100svh;padding-bottom:max(18px,env(safe-area-inset-bottom));box-shadow:0 0 90px #14231c66}
 header,footer,nav{display:flex;align-items:center;justify-content:space-between;gap:8px}header,footer{padding:5px 5%;font:13px monospace;letter-spacing:1px;color:#a4b9ac}
@@ -766,8 +766,8 @@ walk.onlostpointercapture=e=>{if(drag?.pointerId===e.pointerId)drag=null}
 walk.oncontextmenu=e=>e.preventDefault()
 $('#run').onpointerdown=e=>{sprinting=true;e.target.setPointerCapture(e.pointerId)}
 $('#run').onlostpointercapture=()=>sprinting=false
-$('#use').onpointerdown=e=>{e.preventDefault();interact()}
-$('#use').onclick=e=>{if(!e.detail)interact()}
+// Complete the tap before replacing the view so the next panel cannot receive it.
+$('#use').onclick=interact
 function hush(){clearInput();Object.keys(playing).forEach(stop);if(ctx?.state==='running')ctx.suspend().catch(()=>{})}
 function resumeSound(){if(paused())return;if(ctx&&!muted)ctx.resume().catch(()=>{});ambient()}
 function pause(){if($('dialog').open)return;hush();$('#volume').textContent=audioBtn.textContent;$('dialog').showModal()}
